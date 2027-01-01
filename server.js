@@ -16,6 +16,7 @@ const db = require("./config/db");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+app.set("trust proxy", 1);
 
 // =====================================
 // ENVIRONMENT CHECK
