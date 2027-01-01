@@ -1,0 +1,494 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SMART FITNESS | Gym Management</title>
+    <link rel="stylesheet" href="style.css">
+
+    <style>
+        .expiry-columns {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 18px;
+            margin-top: 22px;
+        }
+
+        .expiry-column {
+            min-width: 0;
+            padding: 16px;
+            border: 1px solid #393939;
+            border-radius: 12px;
+            background: #171717;
+        }
+
+        .expiry-column h3 {
+            margin: 0 0 15px;
+            padding-bottom: 12px;
+            border-bottom: 2px solid #facc15;
+        }
+
+        .expiry-column.expiring h3 {
+            border-color: #f59e0b;
+        }
+
+        .expiry-column.expired h3 {
+            border-color: #ef4444;
+        }
+
+        .expiry-count {
+            display: inline-block;
+            margin-left: 6px;
+            padding: 3px 9px;
+            border-radius: 20px;
+            background: #333;
+            font-size: 13px;
+        }
+
+        .expiry-member-card {
+            margin-bottom: 13px;
+            padding: 13px;
+            border: 1px solid #393939;
+            border-radius: 9px;
+            background: #202020;
+            overflow-wrap: anywhere;
+        }
+
+        .expiry-member-card h4 {
+            margin: 0 0 9px;
+            color: #facc15;
+        }
+
+        .expiry-member-card p {
+            margin: 6px 0;
+            font-size: 14px;
+        }
+
+        .expiry-status {
+            display: inline-block;
+            margin-top: 8px;
+            padding: 5px 9px;
+            border-radius: 5px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .expiry-status.active {
+            color: #86efac;
+            background: #153b25;
+        }
+
+        .expiry-status.soon {
+            color: #fcd34d;
+            background: #493713;
+        }
+
+        .expiry-status.expired {
+            color: #fca5a5;
+            background: #4a2020;
+        }
+
+        .expiry-empty {
+            color: #aaa;
+            font-size: 14px;
+        }
+
+        @media (max-width: 900px) {
+            .expiry-columns {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+
+<body class="dashboard-page">
+
+<header class="dashboard-header">
+    <h1>SMART FITNESS</h1>
+
+    <div>
+        <button type="button" onclick="location.href='/dashboard'">
+            DASHBOARD
+        </button>
+
+        <button type="button" id="logoutBtn">
+            LOGOUT
+        </button>
+    </div>
+</header>
+
+<main class="dashboard-main">
+
+    <h2>GYM MANAGEMENT</h2>
+    <p>Manage members, memberships and payments from one place.</p>
+
+    <!-- TABS -->
+    <nav class="management-tabs">
+
+        <button type="button"
+                class="management-tab active"
+                data-tab="registrationPanel">
+            ADD MEMBER
+        </button>
+
+        <button type="button"
+                class="management-tab"
+                data-tab="membersPanel">
+            ALL MEMBERS
+        </button>
+
+        <button type="button"
+                class="management-tab"
+                data-tab="membershipsPanel">
+            MEMBERSHIPS
+        </button>
+
+    </nav>
+
+    <!-- =================================
+         REGISTRATION PANEL
+    ================================== -->
+
+    <section id="registrationPanel" class="management-panel">
+
+        <form id="completeRegistrationForm" enctype="multipart/form-data">
+
+            <section class="member-form-section">
+
+                <h2>01. MEMBER DETAILS</h2>
+
+                <label for="memberPhoto">Member Photo *</label>
+
+                <div class="photo-upload-area">
+
+                    <img id="photoPreview"
+                         alt="Member preview"
+                         style="display:none;width:120px;height:120px;object-fit:cover;">
+
+                    <div id="cameraIcon">📷</div>
+                    <p id="photoText">Upload member photo</p>
+
+                    <input type="file"
+                           id="memberPhoto"
+                           name="photo"
+                           accept="image/jpeg,image/png,image/webp"
+                           required>
+                </div>
+
+                <div class="form-grid">
+
+                    <div>
+                        <label for="full_name">Full Name *</label>
+                        <input type="text"
+                               id="full_name"
+                               name="full_name"
+                               placeholder="Enter member name"
+                               required>
+                    </div>
+
+                    <div>
+                        <label for="phone">Phone Number *</label>
+                        <input type="tel"
+                               id="phone"
+                               name="phone"
+                               placeholder="Enter phone number"
+                               required>
+                    </div>
+
+                    <div>
+                        <label for="email">Email Address</label>
+                        <input type="email"
+                               id="email"
+                               name="email"
+                               placeholder="Enter email">
+                    </div>
+
+                    <div>
+                        <label for="gender">Gender</label>
+                        <select id="gender" name="gender">
+                            <option value="">Select gender</option>
+                            <option value="Male">Male</option>
+                            <option value="Female">Female</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="join_date">Joining Date *</label>
+                        <input type="date"
+                               id="join_date"
+                               name="join_date"
+                               required>
+                    </div>
+
+                </div>
+            </section>
+
+            <section class="member-form-section">
+
+                <h2>02. MEMBERSHIP DETAILS</h2>
+
+                <label for="plan_id">Choose Membership Plan</label>
+
+                <select id="plan_id" name="plan_id">
+                    <option value="">Choose Custom Membership</option>
+                </select>
+
+                <div id="customPlanFields">
+
+                    <label for="plan_name">Custom Plan Name *</label>
+                    <input type="text"
+                           id="plan_name"
+                           name="plan_name"
+                           placeholder="Example: Monthly Membership">
+
+                    <label for="duration_days">Duration (Days) *</label>
+                    <input type="number"
+                           id="duration_days"
+                           name="duration_days"
+                           min="1"
+                           max="3650"
+                           placeholder="Example: 30">
+                </div>
+
+                <label for="start_date">Membership Start Date *</label>
+                <input type="date"
+                       id="start_date"
+                       name="start_date"
+                       required>
+
+                <label for="total_fee">Total Membership Fee (₹) *</label>
+                <input type="number"
+                       id="total_fee"
+                       name="total_fee"
+                       min="0"
+                       step="0.01"
+                       placeholder="Enter total membership fee"
+                       required>
+            </section>
+
+            <section class="member-form-section">
+
+                <h2>03. FIRST PAYMENT (OPTIONAL)</h2>
+
+                <p>
+                    If the member has not paid anything yet,
+                    enter 0 or leave the amount empty.
+                </p>
+
+                <label for="first_payment">Amount Received (₹)</label>
+                <input type="number"
+                       id="first_payment"
+                       name="first_payment"
+                       min="0"
+                       step="0.01"
+                       placeholder="Enter 0 if no payment">
+
+                <div id="firstPaymentFields">
+
+                    <label for="payment_method">Payment Method</label>
+
+                    <select id="payment_method" name="payment_method">
+                        <option value="Cash">Cash</option>
+                        <option value="PhonePe">PhonePe</option>
+                    </select>
+
+                    <div id="transactionIdGroup" hidden>
+                        <label for="transaction_id">PhonePe Transaction ID</label>
+                        <input type="text"
+                               id="transaction_id"
+                               name="transaction_id"
+                               placeholder="Enter PhonePe transaction ID">
+                    </div>
+
+                    <label for="payment_date">Payment Date</label>
+                    <input type="date"
+                           id="payment_date"
+                           name="payment_date">
+                </div>
+
+                <div class="fee-summary">
+
+                    <div>
+                        <span>Total Fee</span>
+                        <strong id="summaryFee">₹0.00</strong>
+                    </div>
+
+                    <div>
+                        <span>First Payment</span>
+                        <strong id="summaryPaid">₹0.00</strong>
+                    </div>
+
+                    <div>
+                        <span>Remaining Balance</span>
+                        <strong id="summaryBalance">₹0.00</strong>
+                    </div>
+
+                </div>
+            </section>
+
+            <button type="submit"
+                    id="registerButton"
+                    class="main-submit-btn">
+                ADD MEMBER & CREATE MEMBERSHIP
+            </button>
+
+            <p id="registrationMessage"></p>
+
+        </form>
+    </section>
+
+    <!-- =================================
+         ALL MEMBERS PANEL
+    ================================== -->
+
+    <section id="membersPanel"
+             class="management-panel"
+             hidden>
+
+        <section class="member-list-section">
+
+            <h2>ALL MEMBERS</h2>
+
+            <input type="text"
+                   id="searchMember"
+                   placeholder="Search member name or phone...">
+
+            <div id="membersList">
+                <p>Loading members...</p>
+            </div>
+
+        </section>
+    </section>
+
+    <!-- =================================
+         MEMBERSHIPS PANEL
+    ================================== -->
+
+    <section id="membershipsPanel"
+             class="management-panel"
+             hidden>
+
+        <section class="member-list-section">
+
+            <h2>MEMBERSHIP EXPIRY MANAGEMENT</h2>
+
+            <p>
+                Members are automatically grouped according to their
+                membership expiry dates.
+            </p>
+
+            <input type="text"
+                   id="searchMembership"
+                   placeholder="Search member name or phone...">
+
+            <div class="expiry-columns">
+
+                <div class="expiry-column active">
+                    <h3>
+                        ACTIVE
+                        <span class="expiry-count" id="activeCount">0</span>
+                    </h3>
+
+                    <div id="activeMemberships">
+                        <p class="expiry-empty">Loading...</p>
+                    </div>
+                </div>
+
+                <div class="expiry-column expiring">
+                    <h3>
+                        EXPIRING SOON
+                        <span class="expiry-count" id="expiringCount">0</span>
+                    </h3>
+
+                    <div id="expiringMemberships">
+                        <p class="expiry-empty">Loading...</p>
+                    </div>
+                </div>
+
+                <div class="expiry-column expired">
+                    <h3>
+                        EXPIRED
+                        <span class="expiry-count" id="expiredCount">0</span>
+                    </h3>
+
+                    <div id="expiredMemberships">
+                        <p class="expiry-empty">Loading...</p>
+                    </div>
+                </div>
+
+            </div>
+
+        </section>
+    </section>
+
+    <!-- =================================
+         FUTURE PAYMENT SECTION
+    ================================== -->
+
+    <section id="paymentSection"
+             class="member-form-section"
+             hidden>
+
+        <h2>RECORD FUTURE PAYMENT</h2>
+
+        <p id="paymentMemberName"></p>
+        <p id="paymentBalance"></p>
+
+        <form id="futurePaymentForm">
+
+            <label for="future_payment_amount">Amount Received (₹)</label>
+            <input type="number"
+                   id="future_payment_amount"
+                   min="0.01"
+                   step="0.01"
+                   required>
+
+            <label for="future_payment_method">Payment Method</label>
+            <select id="future_payment_method">
+                <option value="Cash">Cash</option>
+                <option value="PhonePe">PhonePe</option>
+            </select>
+
+            <div id="futureTransactionGroup" hidden>
+                <label for="future_transaction_id">PhonePe Transaction ID</label>
+                <input type="text" id="future_transaction_id">
+            </div>
+
+            <label for="future_payment_date">Payment Date</label>
+            <input type="date"
+                   id="future_payment_date"
+                   required>
+
+            <button type="submit">RECORD PAYMENT</button>
+
+            <button type="button" id="closePayment">CLOSE</button>
+
+            <p id="futurePaymentMessage"></p>
+        </form>
+    </section>
+
+    <!-- =================================
+         PAYMENT HISTORY
+    ================================== -->
+
+    <section id="historySection"
+             class="member-form-section"
+             hidden>
+
+        <h2>PAYMENT HISTORY</h2>
+
+        <div id="paymentHistory"></div>
+
+        <button type="button" id="closeHistory">
+            CLOSE HISTORY
+        </button>
+    </section>
+
+</main>
+
+<script src="script.js"></script>
+
+</body>
+</html>

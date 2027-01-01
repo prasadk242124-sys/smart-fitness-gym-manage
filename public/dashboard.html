@@ -1,0 +1,241 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>SMART FITNESS | Dashboard</title>
+
+    <link rel="stylesheet" href="/style.css">
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            background: #101010;
+            color: #fff;
+            font-family: Arial, sans-serif;
+        }
+
+        .topbar {
+            background: #080808;
+            border-bottom: 2px solid #f5c400;
+            padding: 18px 25px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .logo {
+            color: #f5c400;
+            font-size: 23px;
+            font-weight: bold;
+        }
+
+        .logout-btn {
+            background: #f5c400;
+            color: #000;
+            border: none;
+            padding: 10px 18px;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .container {
+            width: 92%;
+            max-width: 1200px;
+            margin: 35px auto;
+        }
+
+        .welcome {
+            margin-bottom: 30px;
+        }
+
+        .welcome h1 {
+            margin-bottom: 8px;
+            font-size: 28px;
+        }
+
+        .welcome p {
+            color: #aaa;
+        }
+
+        .section-title {
+            color: #f5c400;
+            margin: 30px 0 18px;
+        }
+
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 20px;
+        }
+
+        .dashboard-card {
+            display: block;
+            background: #1b1b1b;
+            border: 1px solid #333;
+            border-left: 5px solid #f5c400;
+            border-radius: 12px;
+            padding: 28px;
+            color: #fff;
+            text-decoration: none;
+            transition: 0.2s;
+        }
+
+        .dashboard-card:hover {
+            transform: translateY(-5px);
+            border-color: #f5c400;
+            background: #242424;
+        }
+
+        .dashboard-icon {
+            font-size: 35px;
+            margin-bottom: 15px;
+        }
+
+        .dashboard-card h3 {
+            color: #f5c400;
+            margin: 0 0 12px;
+            font-size: 21px;
+        }
+
+        .dashboard-card p {
+            color: #aaa;
+            font-size: 14px;
+            line-height: 1.6;
+            margin: 0;
+        }
+
+        .open-label {
+            display: inline-block;
+            margin-top: 20px;
+            color: #f5c400;
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        .notice {
+            background: #1b1b1b;
+            border: 1px solid #333;
+            border-radius: 10px;
+            padding: 22px;
+            margin-top: 30px;
+        }
+
+        .notice h3 {
+            color: #f5c400;
+            margin-top: 0;
+        }
+
+        .notice p {
+            color: #aaa;
+            line-height: 1.6;
+            margin-bottom: 0;
+        }
+
+        @media (max-width: 600px) {
+            .topbar {
+                padding: 15px;
+            }
+
+            .logo {
+                font-size: 19px;
+            }
+
+            .container {
+                width: 94%;
+                margin-top: 25px;
+            }
+
+            .welcome h1 {
+                font-size: 23px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <header class="topbar">
+        <div class="logo">SMART FITNESS</div>
+
+        <button class="logout-btn" id="logoutBtn">
+            Logout
+        </button>
+    </header>
+
+    <main class="container">
+
+        <section class="welcome">
+            <h1>Welcome, Gym Owner!</h1>
+            <p>Manage your entire gym from one place.</p>
+        </section>
+
+        <h2 class="section-title">Gym Management</h2>
+
+        <section class="dashboard-grid">
+
+            <a href="/gym-management" class="dashboard-card">
+
+                <div class="dashboard-icon">🏋️</div>
+
+                <h3>GYM MANAGEMENT</h3>
+
+                <p>
+                    Manage members, memberships and payments
+                    through one unified management system.
+                </p>
+
+                <span class="open-label">
+                    Open Management →
+                </span>
+
+            </a>
+
+        </section>
+
+        <section class="notice">
+
+            <h3>SMART FITNESS</h3>
+
+            <p>
+                Your complete gym management system.
+                Manage member details, membership plans,
+                payments and outstanding balances in one place.
+            </p>
+
+        </section>
+
+    </main>
+
+    <script>
+        document.getElementById("logoutBtn").addEventListener("click", async () => {
+
+            try {
+
+                const response = await fetch("/api/auth/logout", {
+                    method: "POST"
+                });
+
+                if (response.ok) {
+                    window.location.href = "/login";
+                } else {
+                    alert("Logout failed. Please try again.");
+                }
+
+            } catch (error) {
+                alert("Server connection error.");
+            }
+
+        });
+    </script>
+
+</body>
+</html>
