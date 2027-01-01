@@ -1,4 +1,3 @@
-
 document.addEventListener("DOMContentLoaded", function () {
 
     const $ = id => document.getElementById(id);
@@ -35,14 +34,24 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     async function api(url, options = {}) {
-        const response = await fetch(url, options);
+        const response = await fetch(url, {
+            credentials: "same-origin",
+            ...options
+        });
 
-        if (response.status === 401) {
+        let result;
+
+        try {
+            result = await response.json();
+        } catch (error) {
+            throw new Error("Invalid server response.");
+        }
+
+        // A failed login is not a session-expiry event.
+        if (response.status === 401 && url !== "/api/auth/login") {
             window.location.href = "/login";
             throw new Error("Session expired. Please log in again.");
         }
-
-        const result = await response.json();
 
         if (!response.ok) {
             throw new Error(result.message || "Request failed.");
@@ -347,8 +356,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
             $("registerButton").disabled = true;
             $("registerButton").textContent = "SAVING...";
-
-            message(
+                        message(
                 "registrationMessage",
                 "Registering member and membership..."
             );
@@ -716,8 +724,7 @@ document.addEventListener("DOMContentLoaded", function () {
             </div>
         `;
     }
-
-    // =====================================
+        // =====================================
     // 15. DISPLAY THREE EXPIRY COLUMNS
     // =====================================
 
