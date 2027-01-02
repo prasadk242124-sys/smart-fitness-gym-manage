@@ -28,9 +28,37 @@ document.addEventListener("DOMContentLoaded", function () {
         if (!value) return "Not available";
 
         const date = new Date(String(value).slice(0, 10) + "T00:00:00");
+
         return Number.isNaN(date.getTime())
             ? "Not available"
             : date.toLocaleDateString("en-IN");
+    }
+
+    // =====================================
+    // PHOTO URL
+    // =====================================
+
+    function getPhotoHTML(photo, className = "member-photo") {
+        if (!photo) {
+            return `<div class="no-photo">NO PHOTO</div>`;
+        }
+
+        const photoPath = String(photo).trim();
+
+        if (!photoPath) {
+            return `<div class="no-photo">NO PHOTO</div>`;
+        }
+
+        return `
+            <img
+                class="${className}"
+                src="${escapeHTML(photoPath)}"
+                alt="Member photo"
+                loading="lazy"
+                onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"
+            >
+            <div class="no-photo" style="display:none;">PHOTO NOT FOUND</div>
+        `;
     }
 
     async function api(url, options = {}) {
@@ -47,7 +75,6 @@ document.addEventListener("DOMContentLoaded", function () {
             throw new Error("Invalid server response.");
         }
 
-        // A failed login is not a session-expiry event.
         if (response.status === 401 && url !== "/api/auth/login") {
             window.location.href = "/login";
             throw new Error("Session expired. Please log in again.");
@@ -61,7 +88,9 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     function message(id, text) {
-        if ($(id)) $(id).textContent = text;
+        if ($(id)) {
+            $(id).textContent = text;
+        }
     }
 
     // =====================================
@@ -75,7 +104,9 @@ document.addEventListener("DOMContentLoaded", function () {
             try {
                 const result = await api("/api/auth/login", {
                     method: "POST",
-                    headers: { "Content-Type": "application/json" },
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
                     body: JSON.stringify({
                         username: $("username").value.trim(),
                         password: $("password").value
@@ -85,7 +116,10 @@ document.addEventListener("DOMContentLoaded", function () {
                 if (result.success) {
                     location.href = "/dashboard";
                 } else {
-                    message("message", result.message || "Invalid login details.");
+                    message(
+                        "message",
+                        result.message || "Invalid login details."
+                    );
                 }
 
             } catch (error) {
@@ -153,31 +187,59 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
     // =====================================
-    // 4. PHOTO PREVIEW
+    // 4. MEMBER PHOTO PREVIEW
     // =====================================
+
+    function previewMemberPhoto(input) {
+        if (!input || !input.files || !input.files[0]) return;
+
+        const file = input.files[0];
+
+        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+            alert("Please select a JPG, PNG or WEBP image.");
+            input.value = "";
+            return;
+        }
+
+        if (file.size > 5 * 1024 * 1024) {
+            alert("Photo must be smaller than 5 MB.");
+            input.value = "";
+            return;
+        }
+
+        const preview = $("photoPreview");
+
+        if (preview) {
+            if (preview.dataset.objectUrl) {
+                URL.revokeObjectURL(preview.dataset.objectUrl);
+            }
+
+            const objectUrl = URL.createObjectURL(file);
+
+            preview.dataset.objectUrl = objectUrl;
+            preview.src = objectUrl;
+            preview.style.display = "block";
+        }
+
+        if ($("cameraIcon")) {
+            $("cameraIcon").style.display = "none";
+        }
+
+        if ($("photoText")) {
+            $("photoText").style.display = "none";
+        }
+    }
 
     if ($("memberPhoto")) {
         $("memberPhoto").addEventListener("change", function () {
-            const file = this.files[0];
+            previewMemberPhoto(this);
+        });
+    }
 
-            if (!file) return;
-
-            if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-                alert("Please select a JPG, PNG or WEBP image.");
-                this.value = "";
-                return;
-            }
-
-            if (file.size > 5 * 1024 * 1024) {
-                alert("Photo must be smaller than 5 MB.");
-                this.value = "";
-                return;
-            }
-
-            $("photoPreview").src = URL.createObjectURL(file);
-            $("photoPreview").style.display = "block";
-            $("cameraIcon").style.display = "none";
-            $("photoText").style.display = "none";
+    // Support a separate gallery input if it is added to the HTML.
+    if ($("memberGallery")) {
+        $("memberGallery").addEventListener("change", function () {
+            previewMemberPhoto(this);
         });
     }
 
@@ -195,9 +257,11 @@ document.addEventListener("DOMContentLoaded", function () {
             $("plan_id").innerHTML =
                 '<option value="">Choose Custom Membership</option>' +
                 plans.map(plan => `
-                    <option value="${Number(plan.id)}"
+                    <option
+                        value="${Number(plan.id)}"
                         data-duration="${Number(plan.duration_days)}"
-                        data-price="${Number(plan.price)}">
+                        data-price="${Number(plan.price)}"
+                    >
                         ${escapeHTML(plan.plan_name)} -
                         ${Number(plan.duration_days)} Days
                     </option>
@@ -249,32 +313,61 @@ document.addEventListener("DOMContentLoaded", function () {
     // =====================================
 
     function updateInitialPaymentFields() {
+        if (!$("first_payment")) return;
+
         const amount = Number($("first_payment").value || 0);
         const hasPayment = amount > 0;
 
-        $("firstPaymentFields").hidden = !hasPayment;
-
-        if ($("payment_method").value === "PhonePe" && hasPayment) {
-            $("transactionIdGroup").hidden = false;
-            $("transaction_id").required = true;
-        } else {
-            $("transactionIdGroup").hidden = true;
-            $("transaction_id").required = false;
-            $("transaction_id").value = "";
+        if ($("firstPaymentFields")) {
+            $("firstPaymentFields").hidden = !hasPayment;
         }
 
-        $("payment_date").required = hasPayment;
-        $("payment_method").required = hasPayment;
+        if (
+            $("payment_method") &&
+            $("payment_method").value === "PhonePe" &&
+            hasPayment
+        ) {
+            $("transactionIdGroup").hidden = false;
+            $("transaction_id").required = true;
+
+        } else {
+            if ($("transactionIdGroup")) {
+                $("transactionIdGroup").hidden = true;
+            }
+
+            if ($("transaction_id")) {
+                $("transaction_id").required = false;
+                $("transaction_id").value = "";
+            }
+        }
+
+        if ($("payment_date")) {
+            $("payment_date").required = hasPayment;
+        }
+
+        if ($("payment_method")) {
+            $("payment_method").required = hasPayment;
+        }
     }
 
     function updateFeeSummary() {
-        const fee = Number($("total_fee")?.value || 0);
+        if (!$("total_fee")) return;
+
+        const fee = Number($("total_fee").value || 0);
         const paid = Number($("first_payment")?.value || 0);
         const balance = Math.max(fee - paid, 0);
 
-        $("summaryFee").textContent = "₹" + fee.toFixed(2);
-        $("summaryPaid").textContent = "₹" + paid.toFixed(2);
-        $("summaryBalance").textContent = "₹" + balance.toFixed(2);
+        if ($("summaryFee")) {
+            $("summaryFee").textContent = "₹" + fee.toFixed(2);
+        }
+
+        if ($("summaryPaid")) {
+            $("summaryPaid").textContent = "₹" + paid.toFixed(2);
+        }
+
+        if ($("summaryBalance")) {
+            $("summaryBalance").textContent = "₹" + balance.toFixed(2);
+        }
 
         updateInitialPaymentFields();
     }
@@ -297,118 +390,171 @@ document.addEventListener("DOMContentLoaded", function () {
     // =====================================
 
     if ($("completeRegistrationForm")) {
-        $("completeRegistrationForm").addEventListener("submit", async function (e) {
-            e.preventDefault();
+        $("completeRegistrationForm").addEventListener(
+            "submit",
+            async function (e) {
+                e.preventDefault();
 
-            const fee = Number($("total_fee").value);
-            const payment = Number($("first_payment").value || 0);
-            const planId = $("plan_id").value;
+                const fee = Number($("total_fee").value);
+                const payment = Number($("first_payment").value || 0);
+                const planId = $("plan_id").value;
 
-            if (!Number.isFinite(fee) || fee < 0) {
-                message("registrationMessage", "Enter a valid membership fee.");
-                return;
-            }
+                if (!Number.isFinite(fee) || fee < 0) {
+                    message(
+                        "registrationMessage",
+                        "Enter a valid membership fee."
+                    );
+                    return;
+                }
 
-            if (!Number.isFinite(payment) || payment < 0 || payment > fee) {
+                if (
+                    !Number.isFinite(payment) ||
+                    payment < 0 ||
+                    payment > fee
+                ) {
+                    message(
+                        "registrationMessage",
+                        "First payment must be between ₹0 and the total membership fee."
+                    );
+                    return;
+                }
+
+                if (!planId) {
+                    if (
+                        !$("plan_name").value.trim() ||
+                        !Number.isInteger(Number($("duration_days").value)) ||
+                        Number($("duration_days").value) < 1
+                    ) {
+                        message(
+                            "registrationMessage",
+                            "Enter a custom plan name and valid duration."
+                        );
+                        return;
+                    }
+                }
+
+                if (payment > 0) {
+                    if (
+                        $("payment_method").value === "PhonePe" &&
+                        !$("transaction_id").value.trim()
+                    ) {
+                        message(
+                            "registrationMessage",
+                            "Enter the PhonePe transaction ID."
+                        );
+                        return;
+                    }
+
+                    if (!$("payment_date").value) {
+                        message(
+                            "registrationMessage",
+                            "Enter payment date."
+                        );
+                        return;
+                    }
+                }
+
+                const formData = new FormData(this);
+
+                formData.set("plan_id", planId);
+                formData.set("first_payment", String(payment));
+
+                // If camera and gallery use separate file inputs,
+                // append the selected photo to the form.
+                const photoInput = $("memberPhoto");
+                const galleryInput = $("memberGallery");
+
+                if (
+                    galleryInput &&
+                    galleryInput.files &&
+                    galleryInput.files[0]
+                ) {
+                    formData.set("photo", galleryInput.files[0]);
+
+                } else if (
+                    photoInput &&
+                    photoInput.files &&
+                    photoInput.files[0]
+                ) {
+                    formData.set("photo", photoInput.files[0]);
+                }
+
+                $("registerButton").disabled = true;
+                $("registerButton").textContent = "SAVING...";
+
                 message(
                     "registrationMessage",
-                    "First payment must be between ₹0 and the total membership fee."
+                    "Registering member and membership..."
                 );
-                return;
-            }
 
-            if (!planId) {
-                if (
-                    !$("plan_name").value.trim() ||
-                    !Number.isInteger(Number($("duration_days").value)) ||
-                    Number($("duration_days").value) < 1
-                ) {
-                    message(
-                        "registrationMessage",
-                        "Enter a custom plan name and valid duration."
+                try {
+                    const result = await api(
+                        "/api/members/register-complete",
+                        {
+                            method: "POST",
+                            body: formData
+                        }
                     );
-                    return;
-                }
-            }
 
-            if (payment > 0) {
-                if (
-                    $("payment_method").value === "PhonePe" &&
-                    !$("transaction_id").value.trim()
-                ) {
-                    message(
-                        "registrationMessage",
-                        "Enter the PhonePe transaction ID."
-                    );
-                    return;
-                }
-
-                if (!$("payment_date").value) {
-                    message("registrationMessage", "Enter payment date.");
-                    return;
-                }
-            }
-
-            const formData = new FormData(this);
-
-            formData.set("plan_id", planId);
-            formData.set("first_payment", String(payment));
-
-            $("registerButton").disabled = true;
-            $("registerButton").textContent = "SAVING...";
+                    if (result.success) {
                         message(
-                "registrationMessage",
-                "Registering member and membership..."
-            );
+                            "registrationMessage",
+                            `Success! Member registered. Expiry: ${formatDate(result.end_date)}. Remaining balance: ₹${Number(result.remaining_balance).toFixed(2)}`
+                        );
 
-            try {
-                const result = await api("/api/members/register-complete", {
-                    method: "POST",
-                    body: formData
-                });
+                        this.reset();
 
-                if (result.success) {
-                    message(
-                        "registrationMessage",
-                        `Success! Member registered. Expiry: ${formatDate(result.end_date)}. Remaining balance: ₹${Number(result.remaining_balance).toFixed(2)}`
-                    );
+                        if ($("photoPreview")) {
+                            $("photoPreview").src = "";
+                            $("photoPreview").style.display = "none";
+                        }
 
-                    this.reset();
+                        if ($("cameraIcon")) {
+                            $("cameraIcon").style.display = "block";
+                        }
 
-                    $("photoPreview").src = "";
-                    $("photoPreview").style.display = "none";
-                    $("cameraIcon").style.display = "block";
-                    $("photoText").style.display = "block";
+                        if ($("photoText")) {
+                            $("photoText").style.display = "block";
+                        }
 
-                    $("customPlanFields").hidden = false;
-                    $("plan_name").required = true;
-                    $("duration_days").required = true;
+                        $("customPlanFields").hidden = false;
+                        $("plan_name").required = true;
+                        $("duration_days").required = true;
 
-                    $("join_date").value = today();
-                    $("start_date").value = today();
-                    $("payment_date").value = today();
+                        if ($("join_date")) {
+                            $("join_date").value = today();
+                        }
 
-                    updateFeeSummary();
+                        if ($("start_date")) {
+                            $("start_date").value = today();
+                        }
 
-                    await loadMembers();
-                    await loadMemberships();
+                        if ($("payment_date")) {
+                            $("payment_date").value = today();
+                        }
 
-                } else {
-                    message(
-                        "registrationMessage",
-                        result.message || "Registration failed."
-                    );
+                        updateFeeSummary();
+
+                        await loadMembers();
+                        await loadMemberships();
+
+                    } else {
+                        message(
+                            "registrationMessage",
+                            result.message || "Registration failed."
+                        );
+                    }
+
+                } catch (error) {
+                    message("registrationMessage", error.message);
+
+                } finally {
+                    $("registerButton").disabled = false;
+                    $("registerButton").textContent =
+                        "ADD MEMBER & CREATE MEMBERSHIP";
                 }
-
-            } catch (error) {
-                message("registrationMessage", error.message);
-
-            } finally {
-                $("registerButton").disabled = false;
-                $("registerButton").textContent =
-                    "ADD MEMBER & CREATE MEMBERSHIP";
             }
-        });
+        );
     }
 
     // =====================================
@@ -424,6 +570,7 @@ document.addEventListener("DOMContentLoaded", function () {
             const result = await api("/api/members/all");
 
             allMembers = result.members || [];
+
             displayMembers(allMembers);
 
         } catch (error) {
@@ -448,11 +595,7 @@ document.addEventListener("DOMContentLoaded", function () {
             <div class="management-card">
 
                 <div class="member-avatar">
-                    ${
-                        member.photo
-                        ? `<img src="${escapeHTML(member.photo)}" alt="Member photo">`
-                        : `<div class="no-photo">NO PHOTO</div>`
-                    }
+                    ${getPhotoHTML(member.photo)}
                 </div>
 
                 <h3>${escapeHTML(member.full_name)}</h3>
@@ -482,13 +625,21 @@ document.addEventListener("DOMContentLoaded", function () {
                 </div>
 
                 <div class="member-actions">
-                    <button class="edit-btn" data-id="${Number(member.id)}">
+
+                    <button
+                        class="edit-btn"
+                        data-id="${Number(member.id)}"
+                    >
                         EDIT
                     </button>
 
-                    <button class="delete-btn" data-id="${Number(member.id)}">
+                    <button
+                        class="delete-btn"
+                        data-id="${Number(member.id)}"
+                    >
                         DEACTIVATE
                     </button>
+
                 </div>
 
             </div>
@@ -503,10 +654,14 @@ document.addEventListener("DOMContentLoaded", function () {
         $("searchMember").addEventListener("input", function () {
             const value = this.value.toLowerCase().trim();
 
-            displayMembers(allMembers.filter(member =>
-                String(member.full_name || "").toLowerCase().includes(value) ||
-                String(member.phone || "").toLowerCase().includes(value)
-            ));
+            displayMembers(
+                allMembers.filter(member =>
+                    String(member.full_name || "")
+                        .toLowerCase().includes(value) ||
+                    String(member.phone || "")
+                        .toLowerCase().includes(value)
+                )
+            );
         });
     }
 
@@ -633,7 +788,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     // =====================================
-    // 14. MEMBERSHIP CARD
+    // 14. MEMBERSHIP CARD WITH PHOTO
     // =====================================
 
     function membershipCard(item, category) {
@@ -659,6 +814,10 @@ document.addEventListener("DOMContentLoaded", function () {
 
         return `
             <div class="expiry-member-card">
+
+                <div class="expiry-member-photo">
+                    ${getPhotoHTML(item.photo)}
+                </div>
 
                 <h4>${escapeHTML(item.full_name)}</h4>
 
@@ -703,17 +862,21 @@ document.addEventListener("DOMContentLoaded", function () {
 
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
 
-                    <button type="button"
-                            class="history-btn"
-                            data-id="${Number(item.id)}">
+                    <button
+                        type="button"
+                        class="history-btn"
+                        data-id="${Number(item.id)}"
+                    >
                         PAYMENT HISTORY
                     </button>
 
                     ${
                         balance > 0
-                        ? `<button type="button"
-                                   class="record-payment-btn"
-                                   data-id="${Number(item.id)}">
+                        ? `<button
+                               type="button"
+                               class="record-payment-btn"
+                               data-id="${Number(item.id)}"
+                           >
                                RECORD PAYMENT
                            </button>`
                         : ""
@@ -724,7 +887,8 @@ document.addEventListener("DOMContentLoaded", function () {
             </div>
         `;
     }
-        // =====================================
+
+    // =====================================
     // 15. DISPLAY THREE EXPIRY COLUMNS
     // =====================================
 
@@ -735,8 +899,10 @@ document.addEventListener("DOMContentLoaded", function () {
             ($("searchMembership")?.value || "").toLowerCase().trim();
 
         const filtered = memberships.filter(item =>
-            String(item.full_name || "").toLowerCase().includes(searchValue) ||
-            String(item.phone || "").toLowerCase().includes(searchValue)
+            String(item.full_name || "")
+                .toLowerCase().includes(searchValue) ||
+            String(item.phone || "")
+                .toLowerCase().includes(searchValue)
         );
 
         const active = filtered.filter(item =>
@@ -806,6 +972,7 @@ document.addEventListener("DOMContentLoaded", function () {
             "Remaining Balance: ₹" + balance.toFixed(2);
 
         $("futurePaymentForm").reset();
+
         $("future_payment_date").value = today();
 
         $("futureTransactionGroup").hidden = true;
@@ -854,7 +1021,11 @@ document.addEventListener("DOMContentLoaded", function () {
                 selectedMembership.remaining_balance || 0
             );
 
-            if (!Number.isFinite(amount) || amount <= 0 || amount > balance) {
+            if (
+                !Number.isFinite(amount) ||
+                amount <= 0 ||
+                amount > balance
+            ) {
                 message(
                     "futurePaymentMessage",
                     `Enter an amount up to ₹${balance.toFixed(2)}.`
@@ -982,15 +1153,29 @@ document.addEventListener("DOMContentLoaded", function () {
     // 21. INITIAL SETUP
     // =====================================
 
-    if ($("join_date")) $("join_date").value = today();
-    if ($("start_date")) $("start_date").value = today();
-    if ($("payment_date")) $("payment_date").value = today();
+    if ($("join_date")) {
+        $("join_date").value = today();
+    }
+
+    if ($("start_date")) {
+        $("start_date").value = today();
+    }
+
+    if ($("payment_date")) {
+        $("payment_date").value = today();
+    }
+
     if ($("future_payment_date")) {
         $("future_payment_date").value = today();
     }
 
-    if ($("plan_id")) loadPlans();
-    if ($("membersList")) loadMembers();
+    if ($("plan_id")) {
+        loadPlans();
+    }
+
+    if ($("membersList")) {
+        loadMembers();
+    }
 
     if ($("activeMemberships")) {
         loadMemberships();
@@ -1000,9 +1185,16 @@ document.addEventListener("DOMContentLoaded", function () {
         $("customPlanFields").hidden = false;
     }
 
-    if ($("plan_name")) $("plan_name").required = true;
-    if ($("duration_days")) $("duration_days").required = true;
+    if ($("plan_name")) {
+        $("plan_name").required = true;
+    }
 
-    if ($("total_fee")) updateFeeSummary();
+    if ($("duration_days")) {
+        $("duration_days").required = true;
+    }
+
+    if ($("total_fee")) {
+        updateFeeSummary();
+    }
 
 });
