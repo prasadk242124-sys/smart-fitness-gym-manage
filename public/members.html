@@ -4,8 +4,84 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>SMART FITNESS - Members</title>
+
     <link rel="stylesheet" href="/style.css">
+
+    <style>
+        .photo-upload-area {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            padding: 20px;
+            border: 2px dashed #d6a900;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        #photoPreview {
+            width: 150px;
+            height: 150px;
+            object-fit: cover;
+            border-radius: 12px;
+            border: 3px solid #e5b800;
+        }
+
+        #cameraIcon {
+            font-size: 45px;
+        }
+
+        #photoText {
+            font-weight: bold;
+        }
+
+        .photo-buttons {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-top: 10px;
+        }
+
+        .photo-btn {
+            display: inline-block;
+            background: #e5b800;
+            color: #111;
+            padding: 12px 18px;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            text-align: center;
+            border: none;
+        }
+
+        .photo-btn:hover {
+            background: #ffcf22;
+        }
+
+        .photo-upload-area input[type="file"] {
+            display: none;
+        }
+
+        #memberMessage {
+            margin-top: 12px;
+        }
+
+        @media (max-width: 480px) {
+            .photo-buttons {
+                flex-direction: column;
+                width: 100%;
+            }
+
+            .photo-btn {
+                width: auto;
+            }
+        }
+    </style>
 </head>
 
 <body class="dashboard-page">
@@ -26,58 +102,95 @@
 
         <form id="memberForm" enctype="multipart/form-data">
 
+            <!-- MEMBER PHOTO UPLOAD -->
             <div class="photo-upload-area">
 
-                <label for="memberPhoto" class="photo-label">
+                <img
+                    id="photoPreview"
+                    src=""
+                    alt="Member photo preview"
+                    style="display:none;"
+                >
 
-                    <img id="photoPreview"
-                         src=""
-                         alt="Member photo preview"
-                         style="display:none;">
+                <span id="cameraIcon">📷</span>
 
-                    <span id="cameraIcon">📷</span>
-                    <span id="photoText">Choose Member Photo</span>
+                <span id="photoText">
+                    Choose Member Photo
+                </span>
 
-                </label>
+                <div class="photo-buttons">
 
+                    <!-- CAMERA -->
+                    <label for="memberPhoto" class="photo-btn">
+                        📸 Take Photo
+                    </label>
+
+                    <!-- GALLERY -->
+                    <label for="memberGallery" class="photo-btn">
+                        🖼️ Choose from Gallery
+                    </label>
+
+                </div>
+
+                <!-- CAMERA INPUT: this is the actual upload field -->
                 <input
                     type="file"
                     id="memberPhoto"
                     name="photo"
                     accept="image/*"
                     capture="environment"
-                    required
+                >
+
+                <!-- GALLERY INPUT -->
+                <input
+                    type="file"
+                    id="memberGallery"
+                    accept="image/*"
                 >
 
             </div>
 
+            <!-- MEMBER DETAILS -->
             <div class="member-input-grid">
 
                 <div class="input-group">
                     <label for="full_name">Full Name</label>
-                    <input type="text" id="full_name"
-                           name="full_name"
-                           placeholder="Enter member name"
-                           required>
+
+                    <input
+                        type="text"
+                        id="full_name"
+                        name="full_name"
+                        placeholder="Enter member name"
+                        required
+                    >
                 </div>
 
                 <div class="input-group">
                     <label for="phone">Mobile Number</label>
-                    <input type="tel" id="phone"
-                           name="phone"
-                           placeholder="Enter mobile number"
-                           required>
+
+                    <input
+                        type="tel"
+                        id="phone"
+                        name="phone"
+                        placeholder="Enter mobile number"
+                        required
+                    >
                 </div>
 
                 <div class="input-group">
                     <label for="email">Email</label>
-                    <input type="email" id="email"
-                           name="email"
-                           placeholder="Enter email address">
+
+                    <input
+                        type="email"
+                        id="email"
+                        name="email"
+                        placeholder="Enter email address"
+                    >
                 </div>
 
                 <div class="input-group">
                     <label for="gender">Gender</label>
+
                     <select id="gender" name="gender">
                         <option value="">Select Gender</option>
                         <option value="Male">Male</option>
@@ -88,8 +201,13 @@
 
                 <div class="input-group">
                     <label for="join_date">Joining Date</label>
-                    <input type="date" id="join_date"
-                           name="join_date" required>
+
+                    <input
+                        type="date"
+                        id="join_date"
+                        name="join_date"
+                        required
+                    >
                 </div>
 
             </div>
@@ -127,32 +245,103 @@
 <script src="/script.js"></script>
 
 <script>
-    const memberPhoto = document.getElementById("memberPhoto");
-    const photoPreview = document.getElementById("photoPreview");
+(function () {
+
+    const cameraInput = document.getElementById("memberPhoto");
+    const galleryInput = document.getElementById("memberGallery");
+
+    const preview = document.getElementById("photoPreview");
     const cameraIcon = document.getElementById("cameraIcon");
     const photoText = document.getElementById("photoText");
 
-    memberPhoto.addEventListener("change", function () {
+    let currentImageURL = null;
+
+    function showPhoto(file) {
+
+        if (!file) return;
+
+        if (!file.type.startsWith("image/")) {
+            alert("Please select a valid image.");
+            return;
+        }
+
+        if (file.size > 5 * 1024 * 1024) {
+            alert("Image size must be less than 5 MB.");
+            cameraInput.value = "";
+            galleryInput.value = "";
+            preview.style.display = "none";
+            cameraIcon.style.display = "block";
+            photoText.style.display = "block";
+            return;
+        }
+
+        if (currentImageURL) {
+            URL.revokeObjectURL(currentImageURL);
+        }
+
+        currentImageURL = URL.createObjectURL(file);
+
+        preview.src = currentImageURL;
+        preview.style.display = "block";
+
+        cameraIcon.style.display = "none";
+        photoText.style.display = "none";
+    }
+
+    // When taking a photo with the camera
+    cameraInput.addEventListener("change", function () {
 
         const file = this.files[0];
 
         if (file) {
-
-            if (!file.type.startsWith("image/")) {
-                alert("Please select an image.");
-                this.value = "";
-                return;
-            }
-
-            const imageURL = URL.createObjectURL(file);
-
-            photoPreview.src = imageURL;
-            photoPreview.style.display = "block";
-
-            cameraIcon.style.display = "none";
-            photoText.style.display = "none";
+            galleryInput.value = "";
+            showPhoto(file);
         }
+
     });
+
+    // When choosing a photo from gallery
+    galleryInput.addEventListener("change", function () {
+
+        const file = this.files[0];
+
+        if (!file) return;
+
+        if (!file.type.startsWith("image/")) {
+            alert("Please select a valid image.");
+            this.value = "";
+            return;
+        }
+
+        if (file.size > 5 * 1024 * 1024) {
+            alert("Image size must be less than 5 MB.");
+            this.value = "";
+            return;
+        }
+
+        // Put gallery photo into the main upload input
+        // so the existing form submits it as "photo".
+        const dataTransfer = new DataTransfer();
+
+        dataTransfer.items.add(file);
+
+        cameraInput.files = dataTransfer.files;
+
+        showPhoto(file);
+
+    });
+
+    // Prevent submitting without a photo
+    document.getElementById("memberForm").addEventListener("submit", function (event) {
+
+        if (!cameraInput.files || cameraInput.files.length === 0) {
+            event.preventDefault();
+            alert("Please take a photo or choose a photo from your gallery.");
+        }
+
+    });
+
+})();
 </script>
 
 </body>

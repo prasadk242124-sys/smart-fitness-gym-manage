@@ -12,16 +12,56 @@ const authRoutes = require("./routes/authRoutes");
 const memberRoutes = require("./routes/memberRoutes");
 const membershipRoutes = require("./routes/membershipRoutes");
 
+const db = require("./config/db");
+
 const app = express();
 const PORT = process.env.PORT || 3000;
+app.set("trust proxy", 1);
 
 // =====================================
-// CHECK ENVIRONMENT
+// ENVIRONMENT CHECK
 // =====================================
 
 if (!process.env.SESSION_SECRET) {
-    throw new Error("SESSION_SECRET is missing in .env file");
+    throw new Error("SESSION_SECRET is missing in Render environment variables.");
 }
+
+if (!process.env.DB_HOST || !process.env.DB_USER || !process.env.DB_NAME) {
+    throw new Error("Database environment variables are missing.");
+}
+
+// =====================================
+// RENDER PROXY SETTINGS
+// =====================================
+
+app.set("trust proxy", 1);
+
+// =====================================
+// BODY PARSING
+// =====================================
+
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// =====================================
+// SESSION CONFIGURATION
+// =====================================
+
+app.use(
+    session({
+        name: "gym.sid",
+        secret: process.env.SESSION_SECRET,
+        resave: false,
+        saveUninitialized: false,
+        proxy: true,
+        cookie: {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "lax",
+            maxAge: 24 * 60 * 60 * 1000
+        }
+    })
+);
 
 // =====================================
 // CREATE UPLOADS FOLDER
@@ -34,42 +74,11 @@ if (!fs.existsSync(uploadFolder)) {
 }
 
 // =====================================
-// MIDDLEWARE
-// =====================================
-
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-
-app.use(
-    session({
-        secret: process.env.SESSION_SECRET,
-        resave: false,
-        saveUninitialized: false,
-        cookie: {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === "production",
-            sameSite: "lax",
-            maxAge: 24 * 60 * 60 * 1000
-        }
-    })
-);
-
-// =====================================
-// STATIC FILES
-// =====================================
-
-app.use(express.static(path.join(__dirname, "public")));
-
-app.use("/uploads", express.static(uploadFolder));
-
-// =====================================
 // API ROUTES
 // =====================================
 
 app.use("/api/auth", authRoutes);
-
 app.use("/api/members", memberRoutes);
-
 app.use("/api/memberships", membershipRoutes);
 
 // =====================================
@@ -85,7 +94,7 @@ app.get("/login", (req, res) => {
 });
 
 // =====================================
-// PROTECTED PAGES
+// PROTECTED PAGE ROUTES
 // =====================================
 
 app.get("/dashboard", requireOwner, (req, res) => {
@@ -97,7 +106,7 @@ app.get("/gym-management", requireOwner, (req, res) => {
 });
 
 // =====================================
-// PROTECT HTML FILE DIRECT ACCESS
+// PROTECT DIRECT HTML FILE ACCESS
 // =====================================
 
 const protectedPages = [
@@ -128,7 +137,15 @@ app.get("/:page", (req, res, next) => {
 });
 
 // =====================================
-// 404 PAGE
+// STATIC FILES
+// =====================================
+
+app.use(express.static(path.join(__dirname, "public")));
+
+app.use("/uploads", express.static(uploadFolder));
+
+// =====================================
+// 404 HANDLER
 // =====================================
 
 app.use((req, res) => {
@@ -160,9 +177,25 @@ app.use((err, req, res, next) => {
 });
 
 // =====================================
-// START SERVER
+// DATABASE CONNECTION + START SERVER
 // =====================================
 
-app.listen(PORT, () => {
-    console.log(`SMART FITNESS server running at http://localhost:${PORT}`);
-});
+async function startServer() {
+    try {
+        const connection = await db.getConnection();
+
+        console.log("Database connected successfully!");
+
+        connection.release();
+
+        app.listen(PORT, () => {
+            console.log(`SMART FITNESS server running on port ${PORT}`);
+        });
+
+    } catch (error) {
+        console.error("Database connection failed:", error);
+        process.exit(1);
+    }
+}
+
+startServer();

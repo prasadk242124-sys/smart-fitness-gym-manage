@@ -1,4 +1,3 @@
-
 const express = require("express");
 const db = require("../config/db");
 const requireOwner = require("../middleware/requireOwner");
@@ -45,13 +44,13 @@ async function sendExpirySMS(phone, memberName) {
     const templateId = process.env.MSG91_TEMPLATE_ID;
 
     if (!authKey || !templateId) {
-        throw new Error("MSG91_AUTH_KEY or MSG91_TEMPLATE_ID is missing in .env");
+        throw new Error("MSG91 credentials are missing.");
     }
 
     const mobile = formatIndianPhone(phone);
 
     if (!mobile) {
-        throw new Error("Invalid Indian mobile number: " + phone);
+        throw new Error("Invalid Indian mobile number.");
     }
 
     const response = await fetch("https://control.msg91.com/api/v5/flow", {
@@ -125,10 +124,10 @@ async function runExpiryReminders() {
                     [member.membership_id, expiryDate]
                 );
 
-                if (existing.length && (
-                    existing[0].status === "SENT" ||
-                    existing[0].status === "PENDING"
-                )) {
+                if (
+                    existing.length &&
+                    ["SENT", "PENDING"].includes(existing[0].status)
+                ) {
                     continue;
                 }
 
@@ -202,7 +201,10 @@ async function runExpiryReminders() {
                         [member.membership_id, expiryDate]
                     );
                 } catch (logError) {
-                    console.error("[SMS] Could not update failure log:", logError.message);
+                    console.error(
+                        "[SMS] Could not update failure log:",
+                        logError.message
+                    );
                 }
             }
         }
@@ -214,10 +216,8 @@ async function runExpiryReminders() {
     }
 }
 
-// Run once when the server starts, then every 24 hours.
-// The server must remain running for automatic reminders.
+// Run when server starts, then every 24 hours.
 runExpiryReminders();
-
 setInterval(runExpiryReminders, 24 * 60 * 60 * 1000);
 
 // ======================================
@@ -371,12 +371,11 @@ router.post("/create", async (req, res) => {
 
 // ======================================
 // 3. VIEW ALL MEMBERSHIPS
-// WITH EXPIRY CATEGORIES
+// PHOTO FIELD ADDED HERE
 // ======================================
 
 router.get("/all", async (req, res) => {
     try {
-        // Keep the stored status synchronized with the expiry date.
         await db.execute(
             `UPDATE memberships
              SET status = CASE
@@ -395,27 +394,49 @@ router.get("/all", async (req, res) => {
                 ms.end_date,
                 ms.total_fee,
                 ms.status,
+
                 m.full_name,
                 m.phone,
+                m.photo,
+
                 COALESCE(SUM(p.amount), 0) AS total_paid,
+
                 GREATEST(
                     ms.total_fee - COALESCE(SUM(p.amount), 0),
                     0
                 ) AS remaining_balance,
+
                 DATEDIFF(ms.end_date, CURDATE()) AS days_remaining,
+
                 CASE
                     WHEN ms.end_date < CURDATE() THEN 'Expired'
                     WHEN DATEDIFF(ms.end_date, CURDATE()) <= 3 THEN 'Expiring Soon'
                     ELSE 'Active'
                 END AS expiry_status
+
              FROM memberships ms
-             JOIN members m ON m.id = ms.member_id
-             LEFT JOIN payments p ON p.membership_id = ms.id
+
+             JOIN members m
+                ON m.id = ms.member_id
+
+             LEFT JOIN payments p
+                ON p.membership_id = ms.id
+
              WHERE m.is_active = 1
+
              GROUP BY
-                ms.id, ms.member_id, ms.plan_id, ms.plan_name,
-                ms.start_date, ms.end_date, ms.total_fee,
-                ms.status, m.full_name, m.phone
+                ms.id,
+                ms.member_id,
+                ms.plan_id,
+                ms.plan_name,
+                ms.start_date,
+                ms.end_date,
+                ms.total_fee,
+                ms.status,
+                m.full_name,
+                m.phone,
+                m.photo
+
              ORDER BY ms.end_date ASC`
         );
 
@@ -425,7 +446,7 @@ router.get("/all", async (req, res) => {
         });
 
     } catch (error) {
-        console.error(error);
+        console.error("Load memberships error:", error);
 
         res.status(500).json({
             success: false,
@@ -568,8 +589,13 @@ router.get("/:id/payments", async (req, res) => {
 
     try {
         const [payments] = await db.execute(
-            `SELECT id, membership_id, amount,
-                    payment_method, payment_date, notes
+            `SELECT
+                id,
+                membership_id,
+                amount,
+                payment_method,
+                payment_date,
+                notes
              FROM payments
              WHERE membership_id = ?
              ORDER BY payment_date DESC, id DESC`,
