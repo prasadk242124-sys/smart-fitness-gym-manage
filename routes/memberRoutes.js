@@ -1,35 +1,32 @@
 
 const express = require("express");
 const multer = require("multer");
-const path = require("path");
-const fs = require("fs");
+const { v2: cloudinary } = require("cloudinary");
+const { CloudinaryStorage } = require("multer-storage-cloudinary");
 
 const db = require("../config/db");
 const requireOwner = require("../middleware/requireOwner");
 
 const router = express.Router();
 
-const uploadFolder = path.join(__dirname, "..", "uploads");
-
-if (!fs.existsSync(uploadFolder)) {
-    fs.mkdirSync(uploadFolder, { recursive: true });
-}
-
 // ======================================
-// PHOTO UPLOAD
+// CLOUDINARY CONFIGURATION
 // ======================================
 
-const storage = multer.diskStorage({
-    destination: (req, file, cb) => {
-        cb(null, uploadFolder);
-    },
-    filename: (req, file, cb) => {
-        const extension = path.extname(file.originalname).toLowerCase();
-        const uniqueName =
-            Date.now() + "-" + Math.round(Math.random() * 1000000) + extension;
+cloudinary.config({
+    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+    api_key: process.env.CLOUDINARY_API_KEY,
+    api_secret: process.env.CLOUDINARY_API_SECRET
+});
 
-        cb(null, uniqueName);
-    }
+const storage = new CloudinaryStorage({
+    cloudinary,
+    params: async (req, file) => ({
+        folder: "smart-fitness/members",
+        allowed_formats: ["jpg", "jpeg", "png", "webp"],
+        public_id:
+            Date.now() + "-" + Math.round(Math.random() * 1000000)
+    })
 });
 
 const upload = multer({
@@ -44,9 +41,16 @@ const upload = multer({
     }
 });
 
-function removeUploadedFile(file) {
-    if (file) {
-        fs.unlink(file.path, () => {});
+// Delete uploaded Cloudinary photo if database operation fails
+async function removeUploadedFile(file) {
+    if (!file || !file.filename) return;
+
+    try {
+        await cloudinary.uploader.destroy(file.filename, {
+            resource_type: "image"
+        });
+    } catch (error) {
+        console.error("Cloudinary cleanup error:", error);
     }
 }
 
@@ -83,17 +87,20 @@ router.post(
             const name = String(full_name || "").trim();
             const mobile = String(phone || "").trim();
             const fee = Number(total_fee);
-            const payment = first_payment === "" ||
+
+            const payment =
+                first_payment === "" ||
                 first_payment === undefined ||
                 first_payment === null
-                ? 0
-                : Number(first_payment);
+                    ? 0
+                    : Number(first_payment);
 
             const method = String(payment_method || "").trim();
             const transaction = String(transaction_id || "").trim();
 
             if (!name || !mobile || !join_date || !req.file) {
-                removeUploadedFile(req.file);
+                await removeUploadedFile(req.file);
+
                 return res.status(400).json({
                     success: false,
                     message: "Name, phone, joining date and photo are required."
@@ -107,7 +114,8 @@ router.post(
                 !Number.isFinite(payment) ||
                 payment < 0
             ) {
-                removeUploadedFile(req.file);
+                await removeUploadedFile(req.file);
+
                 return res.status(400).json({
                     success: false,
                     message: "Enter valid membership and payment details."
@@ -115,7 +123,8 @@ router.post(
             }
 
             if (payment > fee) {
-                removeUploadedFile(req.file);
+                await removeUploadedFile(req.file);
+
                 return res.status(400).json({
                     success: false,
                     message: "First payment cannot exceed membership fee."
@@ -124,7 +133,8 @@ router.post(
 
             if (payment > 0) {
                 if (!["Cash", "PhonePe"].includes(method)) {
-                    removeUploadedFile(req.file);
+                    await removeUploadedFile(req.file);
+
                     return res.status(400).json({
                         success: false,
                         message: "Select Cash or PhonePe."
@@ -132,7 +142,8 @@ router.post(
                 }
 
                 if (method === "PhonePe" && !transaction) {
-                    removeUploadedFile(req.file);
+                    await removeUploadedFile(req.file);
+
                     return res.status(400).json({
                         success: false,
                         message: "Enter PhonePe transaction ID."
@@ -140,7 +151,8 @@ router.post(
                 }
 
                 if (method === "Cash" && transaction) {
-                    removeUploadedFile(req.file);
+                    await removeUploadedFile(req.file);
+
                     return res.status(400).json({
                         success: false,
                         message: "Transaction ID is only needed for PhonePe."
@@ -148,7 +160,8 @@ router.post(
                 }
 
                 if (!payment_date) {
-                    removeUploadedFile(req.file);
+                    await removeUploadedFile(req.file);
+
                     return res.status(400).json({
                         success: false,
                         message: "Enter payment date."
@@ -159,7 +172,7 @@ router.post(
             connection = await db.getConnection();
             await connection.beginTransaction();
 
-            // Create member
+            // Create member with Cloudinary URL
             const [memberResult] = await connection.execute(
                 `INSERT INTO members
                 (full_name, phone, email, gender, join_date, photo, is_active)
@@ -170,7 +183,7 @@ router.post(
                     email ? String(email).trim() : null,
                     gender || null,
                     join_date,
-                    "/uploads/" + req.file.filename
+                    req.file.path
                 ]
             );
 
@@ -230,6 +243,7 @@ router.post(
 
             const end = new Date(start);
             end.setUTCDate(end.getUTCDate() + finalDuration - 1);
+
             const endDate = end.toISOString().slice(0, 10);
 
             // Create membership
@@ -252,9 +266,10 @@ router.post(
 
             // Optional first payment
             if (payment > 0) {
-                const notes = method === "PhonePe"
-                    ? `PhonePe Transaction ID: ${transaction}`
-                    : "Cash payment recorded by gym owner";
+                const notes =
+                    method === "PhonePe"
+                        ? `PhonePe Transaction ID: ${transaction}`
+                        : "Cash payment recorded by gym owner";
 
                 await connection.execute(
                     `INSERT INTO payments
@@ -292,7 +307,8 @@ router.post(
                 }
             }
 
-            removeUploadedFile(req.file);
+            await removeUploadedFile(req.file);
+
             console.error("Complete registration error:", error);
 
             res.status(500).json({
@@ -307,50 +323,57 @@ router.post(
 );
 
 // ======================================
-// 2. ADD MEMBER ONLY (OLD API)
+// 2. ADD MEMBER ONLY
 // ======================================
 
-router.post("/add", requireOwner, upload.single("photo"), async (req, res) => {
-    try {
-        const { full_name, phone, email, gender, join_date } = req.body;
+router.post(
+    "/add",
+    requireOwner,
+    upload.single("photo"),
+    async (req, res) => {
+        try {
+            const { full_name, phone, email, gender, join_date } = req.body;
 
-        if (!full_name || !phone || !join_date || !req.file) {
-            removeUploadedFile(req.file);
-            return res.status(400).json({
+            if (!full_name || !phone || !join_date || !req.file) {
+                await removeUploadedFile(req.file);
+
+                return res.status(400).json({
+                    success: false,
+                    message: "Name, phone, joining date and photo are required."
+                });
+            }
+
+            await db.execute(
+                `INSERT INTO members
+                (full_name, phone, email, gender, join_date, photo, is_active)
+                VALUES (?, ?, ?, ?, ?, ?, 1)`,
+                [
+                    full_name.trim(),
+                    phone.trim(),
+                    email || null,
+                    gender || null,
+                    join_date,
+                    req.file.path
+                ]
+            );
+
+            res.status(201).json({
+                success: true,
+                message: "Member added successfully!"
+            });
+
+        } catch (error) {
+            console.error("Add member error:", error);
+
+            await removeUploadedFile(req.file);
+
+            res.status(500).json({
                 success: false,
-                message: "Name, phone, joining date and photo are required."
+                message: "Unable to add member."
             });
         }
-
-        await db.execute(
-            `INSERT INTO members
-            (full_name, phone, email, gender, join_date, photo, is_active)
-            VALUES (?, ?, ?, ?, ?, ?, 1)`,
-            [
-                full_name.trim(),
-                phone.trim(),
-                email || null,
-                gender || null,
-                join_date,
-                "/uploads/" + req.file.filename
-            ]
-        );
-
-        res.status(201).json({
-            success: true,
-            message: "Member added successfully!"
-        });
-
-    } catch (error) {
-        console.error(error);
-        removeUploadedFile(req.file);
-
-        res.status(500).json({
-            success: false,
-            message: "Unable to add member."
-        });
     }
-});
+);
 
 // ======================================
 // 3. VIEW ACTIVE MEMBERS
@@ -369,7 +392,7 @@ router.get("/all", requireOwner, async (req, res) => {
         res.json({ success: true, members });
 
     } catch (error) {
-        console.error(error);
+        console.error("Load members error:", error);
 
         res.status(500).json({
             success: false,
@@ -382,87 +405,96 @@ router.get("/all", requireOwner, async (req, res) => {
 // 4. EDIT MEMBER
 // ======================================
 
-router.put("/:id", requireOwner, upload.single("photo"), async (req, res) => {
-    try {
-        const { full_name, phone, email, gender, join_date } = req.body;
-        const memberId = Number(req.params.id);
+router.put(
+    "/:id",
+    requireOwner,
+    upload.single("photo"),
+    async (req, res) => {
+        try {
+            const { full_name, phone, email, gender, join_date } = req.body;
+            const memberId = Number(req.params.id);
 
-        if (!Number.isInteger(memberId) || memberId < 1) {
-            removeUploadedFile(req.file);
-            return res.status(400).json({
-                success: false,
-                message: "Invalid member ID."
-            });
-        }
+            if (!Number.isInteger(memberId) || memberId < 1) {
+                await removeUploadedFile(req.file);
 
-        if (!full_name || !phone || !join_date) {
-            removeUploadedFile(req.file);
-            return res.status(400).json({
-                success: false,
-                message: "Name, phone and joining date are required."
-            });
-        }
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid member ID."
+                });
+            }
 
-        const [existing] = await db.execute(
-            "SELECT id FROM members WHERE id = ? AND is_active = 1",
-            [memberId]
-        );
+            if (!full_name || !phone || !join_date) {
+                await removeUploadedFile(req.file);
 
-        if (existing.length === 0) {
-            removeUploadedFile(req.file);
-            return res.status(404).json({
-                success: false,
-                message: "Member not found."
-            });
-        }
+                return res.status(400).json({
+                    success: false,
+                    message: "Name, phone and joining date are required."
+                });
+            }
 
-        if (req.file) {
-            await db.execute(
-                `UPDATE members
-                 SET full_name=?, phone=?, email=?, gender=?,
-                     join_date=?, photo=?
-                 WHERE id=? AND is_active=1`,
-                [
-                    full_name.trim(),
-                    phone.trim(),
-                    email || null,
-                    gender || null,
-                    join_date,
-                    "/uploads/" + req.file.filename,
-                    memberId
-                ]
+            const [existing] = await db.execute(
+                "SELECT id FROM members WHERE id = ? AND is_active = 1",
+                [memberId]
             );
-        } else {
-            await db.execute(
-                `UPDATE members
-                 SET full_name=?, phone=?, email=?, gender=?, join_date=?
-                 WHERE id=? AND is_active=1`,
-                [
-                    full_name.trim(),
-                    phone.trim(),
-                    email || null,
-                    gender || null,
-                    join_date,
-                    memberId
-                ]
-            );
+
+            if (existing.length === 0) {
+                await removeUploadedFile(req.file);
+
+                return res.status(404).json({
+                    success: false,
+                    message: "Member not found."
+                });
+            }
+
+            if (req.file) {
+                await db.execute(
+                    `UPDATE members
+                     SET full_name=?, phone=?, email=?, gender=?,
+                         join_date=?, photo=?
+                     WHERE id=? AND is_active=1`,
+                    [
+                        full_name.trim(),
+                        phone.trim(),
+                        email || null,
+                        gender || null,
+                        join_date,
+                        req.file.path,
+                        memberId
+                    ]
+                );
+            } else {
+                await db.execute(
+                    `UPDATE members
+                     SET full_name=?, phone=?, email=?, gender=?, join_date=?
+                     WHERE id=? AND is_active=1`,
+                    [
+                        full_name.trim(),
+                        phone.trim(),
+                        email || null,
+                        gender || null,
+                        join_date,
+                        memberId
+                    ]
+                );
+            }
+
+            res.json({
+                success: true,
+                message: "Member updated successfully!"
+            });
+
+        } catch (error) {
+            console.error("Edit member error:", error);
+
+            await removeUploadedFile(req.file);
+
+            res.status(500).json({
+                success: false,
+                message: "Unable to update member."
+            });
         }
-
-        res.json({
-            success: true,
-            message: "Member updated successfully!"
-        });
-
-    } catch (error) {
-        console.error(error);
-        removeUploadedFile(req.file);
-
-        res.status(500).json({
-            success: false,
-            message: "Unable to update member."
-        });
     }
-});
+);
 
 // ======================================
 // 5. DEACTIVATE MEMBER
@@ -497,7 +529,7 @@ router.delete("/:id", requireOwner, async (req, res) => {
         });
 
     } catch (error) {
-        console.error(error);
+        console.error("Deactivate member error:", error);
 
         res.status(500).json({
             success: false,
